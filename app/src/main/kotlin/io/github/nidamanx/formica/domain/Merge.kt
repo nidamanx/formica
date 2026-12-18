@@ -140,6 +140,9 @@ private class Merger(
     private val batches = request.local.batches.associateByTo(LinkedHashMap()) { it.id }
     private val items = request.local.shoppingItems.associateByTo(LinkedHashMap()) { it.id }
     private val inserted = mutableMapOf<RecordType, MutableSet<String>>()
+
+    /** Duplicates merged during this import, per type: loser id → keeper id. */
+    private val mergedNow = mutableMapOf<RecordType, MutableMap<String, String>>()
     private var autoMerged = 0
 
     fun run(): MergeResult {
@@ -291,21 +294,39 @@ private class Merger(
     ): Int {
         var count = 0
         for ((localOne, remoteOne) in duplicatePairs(target, kind, name)) {
-            val (keeper, loser) = listOf(localOne, remoteOne)
-                .map { target.getValue(kind.id(it)) }
-                .sortedWith(kind.oldestFirst())
-            if (kind.deletedAt(keeper) != null || kind.deletedAt(loser) != null) continue
+            val (keeper, loser) = survivors(target, kind, kind.id(localOne), kind.id(remoteOne)) ?: continue
             val at = nextModifiedAt(ctx.now, kind.modifiedAt(loser))
             target[kind.id(loser)] = mergedInto(loser, kind.id(keeper), at)
+            mergedNow.getOrPut(kind.type) { HashMap() }[kind.id(loser)] = kind.id(keeper)
             if (notes != null) {
-                val fromRemote = kind.id(loser) == kind.id(remoteOne)
-                val loserDevice = if (fromRemote) request.remoteDeviceName else request.localDeviceName
-                withLoserNotes(keeper, loser, kind, notes, loserDevice)?.let { target[kind.id(keeper)] = it }
+                withLoserNotes(keeper, loser, kind, notes, deviceOf(kind, loser))?.let { target[kind.id(keeper)] = it }
             }
             count++
         }
         return count
     }
+
+    /**
+     * The two records to merge, older first, or null if they are already one or one was
+     * deleted. A record merged earlier in this import stands for the one it went into: with
+     * two arrived duplicates of one local record, the second meets the first one's keeper.
+     */
+    private fun <T> survivors(target: Map<String, T>, kind: Kind<T>, a: String, b: String): Pair<T, T>? {
+        val merged = mergedNow[kind.type].orEmpty()
+        fun current(id: String): String {
+            var at = id
+            repeat(merged.size) { at = merged[at] ?: return at }
+            return at
+        }
+        val ids = listOf(current(a), current(b)).distinct()
+        if (ids.size < 2) return null
+        val (keeper, loser) = ids.map { target.getValue(it) }.sortedWith(kind.oldestFirst())
+        if (kind.deletedAt(keeper) != null || kind.deletedAt(loser) != null) return null
+        return keeper to loser
+    }
+
+    private fun <T> deviceOf(kind: Kind<T>, record: T) =
+        if (kind.id(record) in inserted[kind.type].orEmpty()) request.remoteDeviceName else request.localDeviceName
 
     /**
      * The [keeper] of a duplicate merge with the notes of [loser] appended (marked for review
@@ -345,15 +366,13 @@ private class Merger(
 
     /** Batches and items follow in [redirectReferences]; the notes of the merged product are appended. */
     private fun mergeProducts(duplicate: ProductDuplicate) {
-        val localOne = products.getValue(duplicate.localId)
-        val remoteOne = products.getValue(duplicate.remoteId)
-        if (localOne.deletedAt != null || remoteOne.deletedAt != null) return
-        val (keeper, loser) = listOf(localOne, remoteOne).sortedWith(PRODUCT.oldestFirst())
-        val loserDevice = if (loser === remoteOne) request.remoteDeviceName else request.localDeviceName
+        val (keeper, loser) = survivors(products, PRODUCT, duplicate.localId, duplicate.remoteId) ?: return
         val at = nextModifiedAt(ctx.now, loser.modifiedAt)
         products[loser.id] =
             loser.copy(deletedAt = at, modifiedAt = at, modifiedBy = ctx.deviceId, mergedIntoId = keeper.id)
-        withLoserNotes(keeper, loser, PRODUCT, PRODUCT_NOTES, loserDevice)?.let { products[keeper.id] = it }
+        mergedNow.getOrPut(RecordType.PRODUCT) { HashMap() }[loser.id] = keeper.id
+        withLoserNotes(keeper, loser, PRODUCT, PRODUCT_NOTES, deviceOf(PRODUCT, loser))
+            ?.let { products[keeper.id] = it }
     }
 
     private fun redirectReferences() {

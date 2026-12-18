@@ -284,6 +284,34 @@ class MergeTest {
     }
 
     @Test
+    fun `two arrived duplicates of one local record all end in the oldest`() {
+        // The first arrived one is older than the local one: the local one goes into it,
+        // and the second arrived one must follow it there, not stay apart
+        val local = Snapshot(
+            locations = listOf(location("fridgeL", "Frigo", createdAt = 5)),
+            products = listOf(product("pL", name = "Latte", createdAt = 5)),
+        )
+        val remote = Snapshot(
+            locations = listOf(
+                location("fridge1", "frigo", createdAt = 1),
+                location("fridge2", "FRIGO", createdAt = 9),
+            ),
+            products = listOf(
+                product("p1", name = "latte", createdAt = 1, notes = "Intero", notesAt = 1),
+                product("p2", name = "Latte ", createdAt = 9, notes = "Scremato", notesAt = 9),
+            ),
+            batches = listOf(batch("b2", productId = "p2")),
+        )
+        val s = merge(local, remote).snapshot
+        assertEquals(listOf("fridge1"), s.locations.filter { it.deletedAt == null }.map { it.id })
+        assertEquals("fridge1", s.locations.single { it.id == "fridgeL" }.mergedIntoId)
+        assertEquals("fridge1", s.locations.single { it.id == "fridge2" }.mergedIntoId)
+        assertEquals(listOf("p1"), s.products.filter { it.deletedAt == null }.map { it.id })
+        assertEquals("p1", s.batches.single().productId)
+        assertEquals("Intero\n\n— Anna, 23/11/2026 —\nScremato", s.product("p1").notes)
+    }
+
+    @Test
     fun `a merge made on the other phone moves the references of this phone too`() {
         // This phone (B) still has its own "Latte" and has just added a batch to it
         val onB = Snapshot(
