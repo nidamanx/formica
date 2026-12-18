@@ -34,8 +34,10 @@ esac
 
 name_re='\.(jks|keystore|p12|pfx|enc|key|pem|gpg|age|kdbx|ppk)$|(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|\.netrc|\.pgpass|\.htpasswd|credentials(\.json)?|secrets?\.(json|ya?ml|toml|env))$'
 name_ok_re='(^|/)\.env\.(example|sample|template)$'
-# -{5} instead of five dashes, so this line does not match itself
-content_re='-{5}BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-{5}|-{5}BEGIN PGP MESSAGE-{5}|ghp_[A-Za-z0-9]{36}|gh[ousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|glpat-[A-Za-z0-9_-]{20}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{40,}'
+# -{5} instead of five dashes and [Y] instead of Y, so this line does not match itself.
+# Token formats with a fixed prefix only (from the gitleaks default rules): keys
+# without one cannot be told apart from ordinary text
+content_re='-{5}BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-{5}|-{5}BEGIN PGP MESSAGE-{5}|ghp_[A-Za-z0-9]{36}|gh[ousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|glpat-[A-Za-z0-9_-]{20}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9]{40,}|sk-[A-Za-z0-9_-]{0,90}T3BlbkFJ[A-Za-z0-9_-]{20,}|(^|[^A-Za-z0-9_])(hf|api_org)_[A-Za-z]{34}([^A-Za-z0-9_]|$)|pplx-[A-Za-z0-9]{48}|ABSK[A-Za-z0-9+/]{109,269}|bedrock-api-key-[Y]mVkcm9jay5hbWF6b25hd3MuY29t'
 
 fail=0
 refuse() {  # where, reason
