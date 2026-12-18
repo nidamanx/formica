@@ -10,3 +10,17 @@ updates:
       github-actions:
         patterns:
           - "*"
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    # Libraries only: the toolchain (Gradle, AGP, Kotlin, KSP) is updated by hand, because
+    # a change there needs the reproducibility runs before a release
+    allow:
+      - dependency-name: "androidx.*"
+      - dependency-name: "org.jetbrains.kotlinx:*"
+      - dependency-name: "junit:junit"
+    groups:
+      libraries:
+        patterns:
+          - "*"
