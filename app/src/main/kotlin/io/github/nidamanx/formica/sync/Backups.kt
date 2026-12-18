@@ -4,6 +4,7 @@ package io.github.nidamanx.formica.sync
 import android.content.Context
 import io.github.nidamanx.formica.domain.model.Device
 import io.github.nidamanx.formica.domain.model.Snapshot
+import io.github.nidamanx.formica.domain.nextModifiedAt
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,12 @@ class Backups(private val context: Context) {
         list().drop(KEPT).forEach { File(dir, "backup-$it.json").delete() }
         refresh()
     }
+
+    /**
+     * The name for a copy taken now: after every saved copy even if the device clock went
+     * back, or the newest copy would be the first one deleted.
+     */
+    suspend fun nextTime(now: Long): Long = nextModifiedAt(now, list().firstOrNull())
 
     private suspend fun list(): List<Long> = withContext(Dispatchers.IO) {
         dir.listFiles().orEmpty()

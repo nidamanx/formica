@@ -72,11 +72,13 @@ class Importer(
     suspend fun import(file: ExportFile, mode: ImportMode, keepSeparate: Set<String>): Long {
         val ctx = operationContext()
         val device = deviceSettings.device()
+        // Names the copy and the log entry: "Undo last import" finds the copy by it
+        val takenAt = backups.nextTime(ctx.now)
         val (before, result) = exchange.inTransaction {
             val local = exchange.snapshot()
-            backups.save(local, device, takenAt = ctx.now)
+            backups.save(local, device, takenAt)
             val result = merge(file, mode, keepSeparate, local, ctx)
-            val record = ImportRecord(file.device.id, file.device.name, file.exportedAt, ctx.now, mode)
+            val record = ImportRecord(file.device.id, file.device.name, file.exportedAt, takenAt, mode)
             exchange.apply(result.snapshot, replace = mode == ImportMode.REPLACE_ALL, record, result.notesToReview)
             local to result
         }
@@ -88,7 +90,7 @@ class Importer(
         } catch (_: Exception) {
             // The minimum stock is checked again at the next use of these products
         }
-        return ctx.now
+        return takenAt
     }
 
     /**
