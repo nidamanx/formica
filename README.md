@@ -246,8 +246,7 @@ Requirements: JDK 17 and the Android SDK.
 ./gradlew test lintRelease assembleRelease
 ```
 
-The result is an unsigned APK in `app/build/outputs/apk/release/`. Notes for maintainers
-in [docs/MAINTAINING.md](docs/MAINTAINING.md).
+The result is an unsigned APK in `app/build/outputs/apk/release/`.
 
 ## Translations
 

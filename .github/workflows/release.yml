@@ -132,7 +132,7 @@ jobs:
             exit 1
           fi
           if [[ -z $FORMICA_KEY_BASE64 || -z $FORMICA_KEY_PASSWORD ]]; then
-            echo "::error::The KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret is missing (docs/MAINTAINING.md)."
+            echo "::error::The KEYSTORE_BASE64 or KEYSTORE_PASSWORD secret is missing."
             exit 1
           fi
           # Checks every step and reports a wrong secret precisely, never its value

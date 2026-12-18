@@ -245,8 +245,7 @@ Servono JDK 17 e l'Android SDK.
 ./gradlew test lintRelease assembleRelease
 ```
 
-Il risultato è un APK non firmato in `app/build/outputs/apk/release/`. Dettagli per chi
-mantiene il progetto in [docs/MAINTAINING.md](docs/MAINTAINING.md).
+Il risultato è un APK non firmato in `app/build/outputs/apk/release/`.
 
 ## Traduzioni
 
