@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.nidamanx.formica.sync
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import io.github.nidamanx.formica.data.ExchangeRepository
@@ -25,9 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Far beyond any household pantry: a bigger file is not read into memory
-private const val MAX_FILE_BYTES = 50L * 1024 * 1024
-
 /** What the preview shows: nothing has changed yet. */
 data class ImportPreview(val file: ExportFile, val result: MergeResult, val sameDevice: Boolean)
 
@@ -41,11 +39,18 @@ class Importer(
     private val operationContext: suspend () -> OperationContext,
 ) {
 
+    /** Reads a file from another app: a bigger file, or one with values out of limits, is unreadable. */
     suspend fun read(uri: Uri): ReadResult = withContext(Dispatchers.IO) {
+        // Apps share files as content:// since Android 7, and the file picker returns content:// too
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext ReadResult.Unreadable
         try {
             val stream = context.contentResolver.openInputStream(uri) ?: return@withContext ReadResult.Unreadable
             val bytes = stream.use { it.readNBytesCompat(MAX_FILE_BYTES + 1) }
-            if (bytes.size > MAX_FILE_BYTES) ReadResult.Unreadable else FormatCodec.read(bytes.decodeToString())
+            if (bytes.size > MAX_FILE_BYTES) return@withContext ReadResult.Unreadable
+            when (val result = FormatCodec.read(bytes.decodeToString())) {
+                is ReadResult.Valid -> if (result.file.isWithinLimits()) result else ReadResult.Unreadable
+                else -> result
+            }
         } catch (_: IOException) {
             ReadResult.Unreadable
         } catch (_: SecurityException) {
