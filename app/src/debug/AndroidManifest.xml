@@ -4,11 +4,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Loads the sample data, started with adb by the emulator smoke test -->
+        <!-- Loads the sample data, started with adb by the emulator smoke test; DUMP is held
+             by adb's shell user and not granted to apps -->
         <activity
             android:name=".demo.DemoDataActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
