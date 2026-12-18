@@ -77,9 +77,15 @@ demo_loaded=false
 phase=$name
 load_demo() {
   [[ $demo_loaded == true ]] && return 0
+  local result
   adb shell am start -W -n "$package/$namespace.demo.DemoDataActivity"
   sleep 5
-  adb logcat -d -s FormicaDemo:I | tail -n 1
+  result=$(adb logcat -d -s FormicaDemo:I | tail -n 1)
+  echo "$result"
+  if [[ $result != *"Sample data "* ]]; then
+    echo "::error::Sample data loader did not run (no FormicaDemo log line)"
+    exit 1
+  fi
   demo_loaded=true
 }
 
