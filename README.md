@@ -260,9 +260,7 @@ formica/
 ├── app/        the app (Kotlin, Jetpack Compose, Room) and its tests
 ├── art/        icon, store banner, social preview and install badges
 ├── config/     the only permissions the APK may request
-├── docs/       notes for maintainers
 ├── fastlane/   store texts and screenshots per language, changelogs in English
-├── fdroid/     draft of the F-Droid build recipe
 ├── keystore/   signing certificate fingerprints
 ├── scripts/    scripts used by the automated checks
 └── .github/    GitHub Actions workflows

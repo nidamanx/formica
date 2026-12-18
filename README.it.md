@@ -259,9 +259,7 @@ formica/
 ├── app/        l'app (Kotlin, Jetpack Compose, Room) e i suoi test
 ├── art/        icona, banner degli store, immagine social e badge di installazione
 ├── config/     le sole autorizzazioni che l'APK può chiedere
-├── docs/       note per chi mantiene il progetto
 ├── fastlane/   testi e screenshot degli store per lingua, changelog in inglese
-├── fdroid/     bozza della ricetta di build per F-Droid
 ├── keystore/   impronte dei certificati di firma
 ├── scripts/    script usati dai controlli automatici
 └── .github/    workflow di GitHub Actions
