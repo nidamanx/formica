@@ -8,6 +8,8 @@ import io.github.nidamanx.formica.domain.model.MovementType
 import io.github.nidamanx.formica.domain.model.Product
 import io.github.nidamanx.formica.domain.model.ShoppingItem
 import io.github.nidamanx.formica.domain.model.Snapshot
+import io.github.nidamanx.formica.domain.model.Store
+import io.github.nidamanx.formica.domain.model.StoreType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -252,6 +254,33 @@ class MergeTest {
         val separate = merge(local, remote, keepSeparate = setOf("pB")).snapshot
         assertNull(separate.product("pB").deletedAt)
         assertEquals("pB", separate.batches.single().productId)
+    }
+
+    @Test
+    fun `merged locations and stores keep the notes of both`() {
+        fun store(id: String, createdAt: Long, notes: String?) = Store(
+            id = id, name = "Cascina", type = StoreType.PRODUCER, sortOrder = 0, notes = notes,
+            notesModifiedAt = createdAt, createdAt = createdAt, modifiedAt = createdAt, modifiedBy = "x",
+        )
+        val local = Snapshot(
+            locations = listOf(
+                location("fridgeA", "Frigo", createdAt = 1).copy(notes = "In alto", notesModifiedAt = 1),
+            ),
+            stores = listOf(store("sA", createdAt = 1, notes = null)),
+        )
+        val remote = Snapshot(
+            locations = listOf(location("fridgeB", "frigo", createdAt = 2).copy(notes = "Latte", notesModifiedAt = 2)),
+            stores = listOf(store("sB", createdAt = 2, notes = "Sabato 8-12")),
+        )
+        val result = merge(local, remote)
+        val s = result.snapshot
+        val fridge = s.locations.single { it.id == "fridgeA" }
+        assertEquals("In alto\n\n— Anna, 23/11/2026 —\nLatte", fridge.notes)
+        assertEquals("fridgeA", s.locations.single { it.id == "fridgeB" }.mergedIntoId)
+        // The older store had no notes: it takes the other one's, with nothing to review
+        assertEquals("Sabato 8-12", s.stores.single { it.id == "sA" }.notes)
+        assertEquals("sA", s.stores.single { it.id == "sB" }.mergedIntoId)
+        assertEquals(setOf(RecordRef(RecordType.LOCATION, "fridgeA")), result.notesToReview)
     }
 
     @Test

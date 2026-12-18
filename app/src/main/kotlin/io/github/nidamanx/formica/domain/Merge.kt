@@ -156,13 +156,13 @@ private class Merger(
         val movements: List<Movement> = request.local.movements + remote.movements.filter { it.id !in knownMovements }
 
         // Rule 6: duplicates of the records that arrived with this file
-        autoMerged += mergeDuplicates(locations, LOCATION, { it.name }) { r, into, at ->
+        autoMerged += mergeDuplicates(locations, LOCATION, LOCATION_NOTES, { it.name }) { r, into, at ->
             r.copy(deletedAt = at, modifiedAt = at, modifiedBy = ctx.deviceId, mergedIntoId = into)
         }
-        autoMerged += mergeDuplicates(categories, CATEGORY, { it.name }) { r, into, at ->
+        autoMerged += mergeDuplicates(categories, CATEGORY, null, { it.name }) { r, into, at ->
             r.copy(deletedAt = at, modifiedAt = at, modifiedBy = ctx.deviceId, mergedIntoId = into)
         }
-        autoMerged += mergeDuplicates(stores, STORE, { it.name }) { r, into, at ->
+        autoMerged += mergeDuplicates(stores, STORE, STORE_NOTES, { it.name }) { r, into, at ->
             r.copy(deletedAt = at, modifiedAt = at, modifiedBy = ctx.deviceId, mergedIntoId = into)
         }
         val duplicates = productDuplicates()
@@ -277,13 +277,15 @@ private class Merger(
 
     /**
      * Groups each record that arrived with this file with the oldest local record of the
-     * same name; the newer one of each pair is merged into the older.
+     * same name; the newer one of each pair is merged into the older, which also gets its
+     * notes ([notes], when the record has them).
      *
      * @return the number of records merged
      */
     private fun <T> mergeDuplicates(
         target: MutableMap<String, T>,
         kind: Kind<T>,
+        notes: NotesAccess<T>?,
         name: (T) -> String,
         mergedInto: (T, String, Long) -> T,
     ): Int {
@@ -295,9 +297,34 @@ private class Merger(
             if (kind.deletedAt(keeper) != null || kind.deletedAt(loser) != null) continue
             val at = nextModifiedAt(ctx.now, kind.modifiedAt(loser))
             target[kind.id(loser)] = mergedInto(loser, kind.id(keeper), at)
+            if (notes != null) {
+                val fromRemote = kind.id(loser) == kind.id(remoteOne)
+                val loserDevice = if (fromRemote) request.remoteDeviceName else request.localDeviceName
+                withLoserNotes(keeper, loser, kind, notes, loserDevice)?.let { target[kind.id(keeper)] = it }
+            }
             count++
         }
         return count
+    }
+
+    /**
+     * The [keeper] of a duplicate merge with the notes of [loser] appended (marked for review
+     * when both had notes), or null if there is nothing to add.
+     */
+    private fun <T> withLoserNotes(
+        keeper: T,
+        loser: T,
+        kind: Kind<T>,
+        access: NotesAccess<T>,
+        loserDevice: String,
+    ): T? {
+        val kn = access.notes(keeper)?.takeIf { it.isNotBlank() }
+        val ln = access.notes(loser)?.takeIf { it.isNotBlank() } ?: return null
+        if (kn?.contains(ln) == true) return null
+        if (kn != null) review += RecordRef(kind.type, kind.id(keeper))
+        val notes = if (kn == null) ln else appendNotes(kn, ln, loserDevice, access.modifiedAt(loser) ?: ctx.now)
+        val at = nextModifiedAt(ctx.now, kind.modifiedAt(keeper))
+        return kind.touch(access.with(keeper, notes, at), at, ctx.deviceId)
     }
 
     private fun <T> duplicatePairs(target: Map<String, T>, kind: Kind<T>, name: (T) -> String): List<Pair<T, T>> {
@@ -326,19 +353,7 @@ private class Merger(
         val at = nextModifiedAt(ctx.now, loser.modifiedAt)
         products[loser.id] =
             loser.copy(deletedAt = at, modifiedAt = at, modifiedBy = ctx.deviceId, mergedIntoId = keeper.id)
-        val kn = keeper.notes?.takeIf { it.isNotBlank() }
-        val ln = loser.notes?.takeIf { it.isNotBlank() }
-        if (ln != null && kn?.contains(ln) != true) {
-            if (kn != null) review += RecordRef(RecordType.PRODUCT, keeper.id)
-            val notes = if (kn == null) ln else appendNotes(kn, ln, loserDevice, loser.notesModifiedAt ?: ctx.now)
-            val keeperAt = nextModifiedAt(ctx.now, keeper.modifiedAt)
-            products[keeper.id] = keeper.copy(
-                notes = notes,
-                notesModifiedAt = keeperAt,
-                modifiedAt = keeperAt,
-                modifiedBy = ctx.deviceId,
-            )
-        }
+        withLoserNotes(keeper, loser, PRODUCT, PRODUCT_NOTES, loserDevice)?.let { products[keeper.id] = it }
     }
 
     private fun redirectReferences() {
